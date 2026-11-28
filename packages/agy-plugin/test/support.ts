@@ -130,22 +130,6 @@ export function typesafeFixture(t: TestContext): Promise<Fixture> {
     confidence: p,
     probabilities: { [name]: p, [others[0]]: (1 - p) / 2, [others[1]]: (1 - p) / 2 },
   });
-  const decideChoice = (
-    name: string,
-    questionName: string,
-    p: number,
-    others: [string, string],
-  ) => ({
-    type: "choice",
-    name: questionName,
-    choice: name,
-    confidence: p,
-    probabilities: [
-      { value: name, probability: p },
-      { value: others[0], probability: (1 - p) / 2 },
-      { value: others[1], probability: (1 - p) / 2 },
-    ],
-  });
   const server: Server = createServer((request, response) => {
     let body = "";
     request.on("data", (chunk) => {
@@ -168,25 +152,6 @@ export function typesafeFixture(t: TestContext): Promise<Fixture> {
           return;
         }
         response.writeHead(200, { "content-type": "application/json" });
-        if ((request.url ?? "") !== "/v1/systemone") {
-          response.end(
-            JSON.stringify({
-              model: "jev-1.13.0",
-              answers: [
-                decideChoice("finished", "done", state.verdict.finished, [
-                  "not_finished",
-                  "unclear",
-                ]),
-                decideChoice("hands_on", "shape", state.verdict.handsOn, [
-                  "coordinating",
-                  "unclear",
-                ]),
-              ],
-              usage: { input_tokens: 2500, output_tokens: 40 },
-            }),
-          );
-          return;
-        }
         response.end(
           JSON.stringify({
             model: "jev-1.13.0",

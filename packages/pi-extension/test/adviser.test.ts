@@ -12,15 +12,7 @@ import {
 } from "../src/judge.ts";
 import { requestLogPath } from "../src/log.ts";
 import { restoreState } from "../src/state.ts";
-import {
-  apiResponse,
-  assistant,
-  decideApiResponse,
-  flush,
-  harness,
-  success,
-  toolResult,
-} from "./helpers.ts";
+import { apiResponse, assistant, flush, harness, success, toolResult } from "./helpers.ts";
 
 const HINT = "Compact adviser: work appears completed or recorded. Run /compact to save tokens.";
 const HINT_LINE = `warning:${HINT}`;
@@ -608,7 +600,7 @@ test("TYPESAFE_PATH replaces /v1/systemone and an invalid path asks nobody", asy
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     urls.push(String(input));
     bodies.push(String(init?.body ?? ""));
-    return new Response(JSON.stringify(decideApiResponse()), { status: 200 });
+    return new Response(JSON.stringify(apiResponse()), { status: 200 });
   }) as typeof fetch;
   t.after(() => {
     globalThis.fetch = previous.fetch;
@@ -627,22 +619,19 @@ test("TYPESAFE_PATH replaces /v1/systemone and an invalid path asks nobody", asy
   assert.deepEqual(urls, ["https://jevtypesafeai.com/api/v1/decide"]);
   const sent = JSON.parse(bodies[0] ?? "{}") as {
     model: string;
-    input: string;
-    questions: { name: string; choices: { value: string; description: string }[] }[];
+    state: Record<string, unknown>;
+    questions: Record<string, unknown>;
   };
   assert.equal(sent.model, "jev-latest");
-  assert.equal(typeof sent.input, "string");
-  assert.deepEqual(
-    sent.questions.map((q) => q.name),
-    ["done", "shape"],
-  );
+  assert.equal(typeof sent.state, "object");
+  assert.deepEqual(Object.keys(sent.questions), ["done", "shape"]);
   assert.ok(showedHint(h));
   const logged = readFileSync(requestLogPath(h.dir), "utf8")
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
   assert.equal(logged[0].kind, "request");
-  assert.equal(logged[0].body.input, sent.input);
+  assert.deepEqual(logged[0].body.state, sent.state);
   assert.equal(logged[1].kind, "response");
   assert.equal(logged[1].id, logged[0].id);
   assert.equal(logged[1].qualifies, true);
@@ -800,7 +789,7 @@ test("keychain opt-in mode uses exact HTTPS endpoint and Keychain key without fa
       redirect: init?.redirect,
       body: String(init?.body ?? ""),
     });
-    return new Response(JSON.stringify(decideApiResponse()), { status: 200 });
+    return new Response(JSON.stringify(apiResponse()), { status: 200 });
   }) as typeof fetch;
 
   process.env.TYPESAFE_KEYCHAIN_SERVICE = "fm-fake-service";
@@ -821,9 +810,14 @@ test("keychain opt-in mode uses exact HTTPS endpoint and Keychain key without fa
   assert.equal(requests[0]?.url, "https://jevtypesafeai.com/api/v1/decide");
   assert.equal(requests[0]?.auth, `Bearer ${kcSecret}`);
   assert.equal(requests[0]?.redirect, "error");
-  const sent = JSON.parse(requests[0]?.body ?? "{}") as { model?: string; input?: string };
+  const sent = JSON.parse(requests[0]?.body ?? "{}") as {
+    model?: string;
+    state?: Record<string, unknown>;
+    questions?: Record<string, unknown>;
+  };
   assert.equal(sent.model, "jev-latest");
-  assert.equal(typeof sent.input, "string");
+  assert.equal(typeof sent.state, "object");
+  assert.deepEqual(Object.keys(sent.questions ?? {}), ["done", "shape"]);
   assert.ok(showedHint(h));
 
   await h.command("status");

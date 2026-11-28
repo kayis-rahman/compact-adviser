@@ -54,15 +54,6 @@ export function typesafeEndpoint(base: string | undefined, path?: string): strin
     return undefined;
   return `${baseUrl}${rawPath}`;
 }
-export function isDecideEndpoint(endpoint = ENDPOINT): boolean {
-  let pathname: string;
-  try {
-    pathname = new URL(endpoint).pathname;
-  } catch {
-    pathname = endpoint.split(/[?#]/, 1)[0] ?? "";
-  }
-  return !pathname.endsWith(DEFAULT_PATH);
-}
 export const MAX_REQUEST_BYTES = 32000;
 export const MAX_RESPONSE_BYTES = 32768;
 export const TIMEOUT_MS = 2000;
@@ -228,40 +219,8 @@ function choice(value: unknown, options: string[]): Choice {
   return { choice: c.choice, confidence: c.confidence, probabilities };
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function normalizeDecideResponse(value: unknown): unknown {
-  if (!isPlainObject(value) || !Array.isArray(value.answers)) throw new JudgeError("response");
-  const answers: Record<string, unknown> = {};
-  for (const item of value.answers) {
-    if (!isPlainObject(item) || typeof item.name !== "string" || Object.hasOwn(answers, item.name))
-      throw new JudgeError("response");
-    if (!Array.isArray(item.probabilities)) throw new JudgeError("response");
-    const probabilities: Record<string, unknown> = {};
-    for (const entry of item.probabilities) {
-      if (
-        !isPlainObject(entry) ||
-        typeof entry.value !== "string" ||
-        Object.hasOwn(probabilities, entry.value)
-      )
-        throw new JudgeError("response");
-      probabilities[entry.value] = entry.probability;
-    }
-    answers[item.name] = {
-      type: item.type,
-      choice: item.choice,
-      confidence: item.confidence,
-      probabilities,
-    };
-  }
-  return { model: value.model, answers, usage: value.usage };
-}
-
-export function parseJudgment(value: unknown, endpoint = ENDPOINT): Judgment {
-  const normalized = isDecideEndpoint(endpoint) ? normalizeDecideResponse(value) : value;
-  const r = normalized as {
+export function parseJudgment(value: unknown, _endpoint = ENDPOINT): Judgment {
+  const r = value as {
     model?: unknown;
     answers?: Record<string, unknown>;
     usage?: { input_tokens?: unknown; output_tokens?: unknown };
@@ -376,28 +335,13 @@ export function byteLength(text: string): number {
   return new TextEncoder().encode(text).byteLength;
 }
 
-export function requestBody(state: unknown, profile?: JudgeProfile, endpoint = ENDPOINT): string {
+export function requestBody(state: unknown, profile?: JudgeProfile, _endpoint = ENDPOINT): string {
   const questions = profile?.questions ?? QUESTIONS;
-  const payload = isDecideEndpoint(endpoint)
-    ? {
-        model: "jev-latest",
-        input: JSON.stringify(state) ?? "null",
-        questions: (["done", "shape"] as const).map((name) => ({
-          type: questions[name].type,
-          name,
-          instructions: questions[name].instructions,
-          choices: Object.entries(questions[name].criteria).map(([value, description]) => ({
-            value,
-            description,
-          })),
-        })),
-      }
-    : {
-        model: "jev-latest",
-        state,
-        questions,
-      };
-  const body = JSON.stringify(payload);
+  const body = JSON.stringify({
+    model: "jev-latest",
+    state,
+    questions,
+  });
   if (byteLength(body) > MAX_REQUEST_BYTES) throw new JudgeError("input");
   return body;
 }

@@ -18,7 +18,6 @@ import {
   FLOOR_MAX,
   FLOOR_MIN,
   floorFor,
-  isDecideEndpoint,
   JUDGE_UNAVAILABLE_MESSAGE,
   JudgeError,
   judge,
@@ -43,7 +42,7 @@ import {
   requestLogPath,
   responseLogLine,
 } from "../src/log.ts";
-import { apiResponse, assistant, decideApiResponse, harness, temp, toolResult } from "./helpers.ts";
+import { apiResponse, assistant, harness, temp, toolResult } from "./helpers.ts";
 
 test("config defaults, atomic persistence, field merging, contention and invalid files", (t) => {
   const dir = temp(t),
@@ -534,66 +533,28 @@ test("TYPESAFE_BASE keeps the default, swaps the base, and takes http only on a 
   assert.equal(url, "https://proxy.example.test/v1/systemone");
 });
 
-test("non-systemone endpoints adapt request and response into the OpenAI Decisions shape", async () => {
-  assert.equal(isDecideEndpoint(ENDPOINT), false);
-  assert.equal(isDecideEndpoint("https://proxy.example.test/vendors/typesafe/v1/systemone"), false);
-  assert.equal(isDecideEndpoint("https://jevtypesafeai.com/api/v1/decide"), true);
-  assert.equal(isDecideEndpoint("http://127.0.0.1:8787/custom"), true);
-
+test("custom endpoint paths such as /api/v1/decide send state+questions and parse standard answers", async () => {
   const decideEndpoint = "https://jevtypesafeai.com/api/v1/decide";
   const sampleState = { phase: "done", savedArtifacts: ["report.md"] };
+  assert.equal(
+    requestBody(sampleState, undefined, decideEndpoint),
+    requestBody(sampleState, undefined, ENDPOINT),
+  );
   const wireBody = JSON.parse(requestBody(sampleState, undefined, decideEndpoint)) as {
     model: string;
-    input: string;
-    questions: {
-      type: string;
-      name: string;
-      instructions: string;
-      choices: { value: string; description: string }[];
-    }[];
+    state: typeof sampleState;
+    questions: typeof QUESTIONS;
   };
   assert.equal(wireBody.model, "jev-latest");
-  assert.equal(wireBody.input, JSON.stringify(sampleState));
-  assert.deepEqual(wireBody.questions, [
-    {
-      type: "choice",
-      name: "done",
-      instructions: QUESTIONS.done.instructions,
-      choices: [
-        { value: "finished", description: QUESTIONS.done.criteria.finished },
-        { value: "not_finished", description: QUESTIONS.done.criteria.not_finished },
-        { value: "unclear", description: QUESTIONS.done.criteria.unclear },
-      ],
-    },
-    {
-      type: "choice",
-      name: "shape",
-      instructions: QUESTIONS.shape.instructions,
-      choices: [
-        { value: "hands_on", description: QUESTIONS.shape.criteria.hands_on },
-        { value: "coordinating", description: QUESTIONS.shape.criteria.coordinating },
-        { value: "unclear", description: QUESTIONS.shape.criteria.unclear },
-      ],
-    },
-  ]);
+  assert.deepEqual(wireBody.state, sampleState);
+  assert.deepEqual(wireBody.questions, QUESTIONS);
 
   const expected = parseJudgment(apiResponse(0.93, 0.97));
-  const actual = parseJudgment(decideApiResponse(0.93, 0.97), decideEndpoint);
+  const actual = parseJudgment(apiResponse(0.93, 0.97), decideEndpoint);
   assert.deepEqual(actual, expected);
   assert.equal(score(actual), score(expected));
   assert.equal(qualifies(actual, 0.2), qualifies(expected, 0.2));
 
-  assert.throws(() => parseJudgment(apiResponse(), decideEndpoint), JudgeError);
-  assert.throws(() => parseJudgment(decideApiResponse(), ENDPOINT), JudgeError);
-  const dupAnswer = decideApiResponse();
-  dupAnswer.answers.push({ ...dupAnswer.answers[0]! });
-  assert.throws(() => parseJudgment(dupAnswer, decideEndpoint), JudgeError);
-  const dupProb = decideApiResponse();
-  dupProb.answers[0]!.probabilities.push({ value: "finished", probability: 0 });
-  assert.throws(() => parseJudgment(dupProb, decideEndpoint), JudgeError);
-  const badSum = decideApiResponse();
-  badSum.answers[0]!.probabilities[0]!.probability = 0.5;
-  assert.throws(() => parseJudgment(badSum, decideEndpoint), JudgeError);
   assert.throws(
     () => requestBody({ text: "x".repeat(MAX_REQUEST_BYTES) }, undefined, decideEndpoint),
     JudgeError,
@@ -608,14 +569,14 @@ test("non-systemone endpoints adapt request and response into the OpenAI Decisio
     (async (input, init) => {
       sentUrl = String(input);
       sentBody = String(init?.body);
-      return new Response(JSON.stringify(decideApiResponse(0.95, 0.9)), { status: 200 });
+      return new Response(JSON.stringify(apiResponse(0.95, 0.9)), { status: 200 });
     }) as typeof fetch,
     undefined,
     undefined,
     decideEndpoint,
   );
   assert.equal(sentUrl, decideEndpoint);
-  assert.equal(JSON.parse(sentBody).input, JSON.stringify(sampleState));
+  assert.deepEqual(JSON.parse(sentBody).state, sampleState);
   assert.deepEqual(judged, parseJudgment(apiResponse(0.95, 0.9)));
 });
 

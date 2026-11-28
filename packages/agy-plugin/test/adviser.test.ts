@@ -339,7 +339,7 @@ test("a concurrent snooze or mode off during an in-flight judgment suppresses th
   assert.equal(afterOff.stdout.trim(), "{}");
 });
 
-test("TYPESAFE_BASE and TYPESAFE_PATH=/api/v1/decide adapt the wire format and deliver the hint", async (t) => {
+test("TYPESAFE_BASE and TYPESAFE_PATH=/api/v1/decide send state+questions and deliver the hint", async (t) => {
   const { l, fixture } = await judgeTurn(t);
   const base = fixture.url.replace(/\/v1\/systemone$/, "");
   await runCli(["log", "on"], { lab: l });
@@ -355,15 +355,12 @@ test("TYPESAFE_BASE and TYPESAFE_PATH=/api/v1/decide adapt the wire format and d
   assert.deepEqual(fixture.paths, ["/api/v1/decide"]);
   const sent = JSON.parse(fixture.bodies[0] ?? "{}") as {
     model: string;
-    input: string;
-    questions: { name: string; choices: { value: string; description: string }[] }[];
+    state: Record<string, unknown>;
+    questions: Record<string, unknown>;
   };
   assert.equal(sent.model, "jev-latest");
-  assert.equal(typeof sent.input, "string");
-  assert.deepEqual(
-    sent.questions.map((q) => q.name),
-    ["done", "shape"],
-  );
+  assert.equal(typeof sent.state, "object");
+  assert.deepEqual(Object.keys(sent.questions), ["done", "shape"]);
   const shown = await runCli(["hook", "pre-invocation"], {
     lab: l,
     stdin: preInvocationPayload(l),

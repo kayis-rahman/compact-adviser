@@ -3,13 +3,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  ENDPOINT,
-  isDecideEndpoint,
-  parseJudgment,
-  requestBody,
-  typesafeEndpoint,
-} from "../lib/judge.ts";
+import { ENDPOINT, parseJudgment, requestBody, typesafeEndpoint } from "../lib/judge.ts";
 import { snapshot } from "../lib/snapshot.ts";
 import { parseTranscript, userText } from "../lib/transcript.ts";
 import { usageFraction } from "../lib/usage.ts";
@@ -114,46 +108,32 @@ test("TYPESAFE_BASE and TYPESAFE_PATH keep TypeSafe by default and validate over
   assert.equal(typesafeEndpoint("http://evil.example.com"), undefined);
   assert.equal(typesafeEndpoint("https://jevtypesafeai.com", "/api/../decide"), undefined);
   const decide = "https://jevtypesafeai.com/api/v1/decide";
-  assert.equal(isDecideEndpoint(ENDPOINT), false);
-  assert.equal(isDecideEndpoint(decide), true);
+  assert.equal(requestBody({ note: "ok" }, undefined, decide), requestBody({ note: "ok" }));
   const body = JSON.parse(requestBody({ note: "ok" }, undefined, decide)) as {
     model: string;
-    input: string;
-    questions: { name: string }[];
+    state: { note: string };
+    questions: Record<string, unknown>;
   };
   assert.equal(body.model, "jev-latest");
-  assert.equal(body.input, JSON.stringify({ note: "ok" }));
-  assert.deepEqual(
-    body.questions.map((q) => q.name),
-    ["done", "shape"],
-  );
+  assert.deepEqual(body.state, { note: "ok" });
+  assert.deepEqual(Object.keys(body.questions), ["done", "shape"]);
   const parsed = parseJudgment(
     {
-      model: "jev-1.13.0",
-      answers: [
-        {
+      model: "jev-1.14.0",
+      answers: {
+        done: {
           type: "choice",
-          name: "done",
           choice: "finished",
           confidence: 0.9,
-          probabilities: [
-            { value: "finished", probability: 0.95 },
-            { value: "not_finished", probability: 0.05 },
-            { value: "unclear", probability: 0 },
-          ],
+          probabilities: { finished: 0.95, not_finished: 0.05, unclear: 0 },
         },
-        {
+        shape: {
           type: "choice",
-          name: "shape",
           choice: "hands_on",
           confidence: 0.9,
-          probabilities: [
-            { value: "hands_on", probability: 0.95 },
-            { value: "coordinating", probability: 0.05 },
-            { value: "unclear", probability: 0 },
-          ],
+          probabilities: { hands_on: 0.95, coordinating: 0.05, unclear: 0 },
         },
-      ],
+      },
       usage: { input_tokens: 100, output_tokens: 20 },
     },
     decide,

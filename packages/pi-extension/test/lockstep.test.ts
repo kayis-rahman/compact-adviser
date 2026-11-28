@@ -238,44 +238,16 @@ test("every package parses the same wire response into the same judgment", () =>
     usage: { input_tokens: 7440, output_tokens: 44 },
   };
   const decideEndpoint = "https://jevtypesafeai.com/api/v1/decide";
-  const decideResponse = {
-    model: "jev-1.13.0",
-    answers: [
-      {
-        type: "choice",
-        name: "done",
-        choice: "finished",
-        confidence: 0.88,
-        probabilities: [
-          { value: "finished", probability: 0.93 },
-          { value: "not_finished", probability: 0.06 },
-          { value: "unclear", probability: 0.01 },
-        ],
-      },
-      {
-        type: "choice",
-        name: "shape",
-        choice: "hands_on",
-        confidence: 0.95,
-        probabilities: [
-          { value: "hands_on", probability: 0.97 },
-          { value: "coordinating", probability: 0.02 },
-          { value: "unclear", probability: 0.01 },
-        ],
-      },
-    ],
-    usage: { input_tokens: 7440, output_tokens: 44 },
-  };
   assert.deepEqual(claude.parseJudgment(response), pi.parseJudgment(response));
   assert.deepEqual(codex.parseJudgment(response), pi.parseJudgment(response));
   assert.deepEqual(grok.parseJudgment(response), pi.parseJudgment(response));
   assert.deepEqual(agy.parseJudgment(response), pi.parseJudgment(response));
-  assert.deepEqual(pi.parseJudgment(decideResponse, decideEndpoint), pi.parseJudgment(response));
+  assert.deepEqual(pi.parseJudgment(response, decideEndpoint), pi.parseJudgment(response));
   assert.equal(claude.qualifies(pi.parseJudgment(response), 0.2), true);
   for (const other of [claude, codex, grok, agy]) {
     assert.deepEqual(
-      other.parseJudgment(decideResponse, decideEndpoint),
-      pi.parseJudgment(decideResponse, decideEndpoint),
+      other.parseJudgment(response, decideEndpoint),
+      pi.parseJudgment(response, decideEndpoint),
     );
     assert.equal(
       other.qualifies(pi.parseJudgment(response), 0.2),
