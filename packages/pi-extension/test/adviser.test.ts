@@ -768,3 +768,137 @@ test("COMPACT_ADVISER_DISABLE leaves the session alone when it is falsy or unset
     assert.ok(showedHint(h), String(value));
   }
 });
+
+test("keychain opt-in mode uses exact HTTPS endpoint and Keychain key without fallback or credential leaks", async (t) => {
+  const keys = [
+    "TYPESAFE_KEYCHAIN_SERVICE",
+    "TYPESAFE_KEYCHAIN_ACCOUNT",
+    "TYPESAFE_BASE",
+    "TYPESAFE_PATH",
+    "TYPESAFE_API_KEY",
+  ] as const;
+  const previous = {
+    env: Object.fromEntries(keys.map((k) => [k, process.env[k]])),
+    fetch: globalThis.fetch,
+  };
+  t.after(() => {
+    globalThis.fetch = previous.fetch;
+    for (const k of keys) {
+      if (previous.env[k] === undefined) delete process.env[k];
+      else process.env[k] = previous.env[k];
+    }
+  });
+
+  const kcSecret = "kc-fake-secret-must-not-leak";
+  const requests: { url: string; auth: string | null; redirect?: RequestRedirect; body: string }[] =
+    [];
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    requests.push({
+      url: String(input),
+      auth: headers.get("Authorization"),
+      redirect: init?.redirect,
+      body: String(init?.body ?? ""),
+    });
+    return new Response(JSON.stringify(decideApiResponse()), { status: 200 });
+  }) as typeof fetch;
+
+  process.env.TYPESAFE_KEYCHAIN_SERVICE = "fm-fake-service";
+  process.env.TYPESAFE_KEYCHAIN_ACCOUNT = "fm-fake-account";
+  process.env.TYPESAFE_BASE = "https://jevtypesafeai.com";
+  process.env.TYPESAFE_PATH = "/api/v1/decide";
+  process.env.TYPESAFE_API_KEY = "env-key-must-be-ignored";
+
+  const h = harness(t);
+  h.install("0.82.0", false, true, (service, account) =>
+    service === "fm-fake-service" && account === "fm-fake-account" ? `${kcSecret}\n` : undefined,
+  );
+  h.store.update({ typesafeApiKey: "saved-key-must-be-ignored", logRequests: true });
+  h.enable();
+
+  await h.fire("agent_settled");
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.url, "https://jevtypesafeai.com/api/v1/decide");
+  assert.equal(requests[0]?.auth, `Bearer ${kcSecret}`);
+  assert.equal(requests[0]?.redirect, "error");
+  const sent = JSON.parse(requests[0]?.body ?? "{}") as { model?: string; input?: string };
+  assert.equal(sent.model, "jev-latest");
+  assert.equal(typeof sent.input, "string");
+  assert.ok(showedHint(h));
+
+  await h.command("status");
+  const statusNotice = h.notifications.at(-1) ?? "";
+  assert.match(statusNotice, /Key: keychain/);
+  assert.equal(statusNotice.includes(kcSecret), false);
+
+  const logged = readFileSync(requestLogPath(h.dir), "utf8");
+  assert.equal(logged.includes(kcSecret), false);
+});
+
+test("keychain opt-in mode fails closed on missing key, malformed config, or redirect without fallback", async (t) => {
+  const keys = [
+    "TYPESAFE_KEYCHAIN_SERVICE",
+    "TYPESAFE_KEYCHAIN_ACCOUNT",
+    "TYPESAFE_BASE",
+    "TYPESAFE_PATH",
+    "TYPESAFE_API_KEY",
+  ] as const;
+  const previous = {
+    env: Object.fromEntries(keys.map((k) => [k, process.env[k]])),
+    fetch: globalThis.fetch,
+  };
+  t.after(() => {
+    globalThis.fetch = previous.fetch;
+    for (const k of keys) {
+      if (previous.env[k] === undefined) delete process.env[k];
+      else process.env[k] = previous.env[k];
+    }
+  });
+
+  const urls: string[] = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    urls.push(String(input));
+    throw new TypeError("redirect mode is set to error");
+  }) as typeof fetch;
+
+  // 1. Missing Keychain item never falls back to env or saved key.
+  process.env.TYPESAFE_KEYCHAIN_SERVICE = "fm-fake-service";
+  delete process.env.TYPESAFE_KEYCHAIN_ACCOUNT;
+  process.env.TYPESAFE_BASE = "https://jevtypesafeai.com";
+  process.env.TYPESAFE_PATH = "/api/v1/decide";
+  process.env.TYPESAFE_API_KEY = "env-key-must-be-ignored";
+  {
+    const h = harness(t);
+    h.install("0.82.0", false, true, () => undefined);
+    h.store.update({ typesafeApiKey: "saved-key-must-be-ignored" });
+    h.enable();
+    await h.fire("agent_settled");
+    assert.deepEqual(urls, []);
+    assert.ok(!showedHint(h));
+  }
+
+  // 2. Missing or non-HTTPS endpoint in opt-in mode fails closed with configuration error and never falls back to default host.
+  delete process.env.TYPESAFE_BASE;
+  {
+    const h = harness(t);
+    h.install("0.82.0", false, true, () => "kc-fake-secret");
+    h.store.update({ logRequests: true });
+    h.enable();
+    await h.fire("agent_settled");
+    assert.deepEqual(urls, []);
+    assert.ok(!showedHint(h));
+    assert.ok(h.notifications.includes(judgeErrorMessage("configuration")));
+  }
+
+  // 3. Redirect refusal prevents following redirects or showing a hint.
+  process.env.TYPESAFE_BASE = "https://jevtypesafeai.com";
+  {
+    const h = harness(t);
+    h.install("0.82.0", false, true, () => "kc-fake-secret");
+    h.enable();
+    await h.fire("agent_settled");
+    assert.deepEqual(urls, ["https://jevtypesafeai.com/api/v1/decide"]);
+    assert.ok(!showedHint(h));
+    assert.ok(h.notifications.includes(judgeErrorMessage("network")));
+  }
+});

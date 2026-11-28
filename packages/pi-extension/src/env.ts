@@ -1,10 +1,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  isKeychainOptIn,
+  type KeychainReader,
+  parseKeychainConfig,
+  parseKeychainSecret,
+  readMacosKeychain,
+} from "./keychain.ts";
 
 const NAME = "TYPESAFE_API_KEY";
 const PREFIX = /^(?:export|declare\s+-x)\s+/;
 
-export type TypesafeKeySource = "env" | "saved" | ".env" | "missing";
+export type TypesafeKeySource = "keychain" | "env" | "saved" | ".env" | "missing";
 export interface ResolvedTypesafeApiKey {
   value: string | undefined;
   source: TypesafeKeySource;
@@ -38,14 +45,24 @@ function nonempty(value: string | undefined): string | undefined {
 }
 
 /**
- * Process env (non-empty) wins, then a menu-saved key, then `TYPESAFE_API_KEY`
- * from `.env` in `cwd`. A missing file is ignored; the value is never logged.
+ * In Keychain opt-in mode, reads only the configured macOS Keychain item and never falls
+ * back to env, saved settings, or `.env`. Otherwise: process env (non-empty) wins, then
+ * a menu-saved key, then `TYPESAFE_API_KEY` from `.env` in `cwd`.
  */
 export function resolveTypesafeApiKey(
   env: NodeJS.ProcessEnv = process.env,
   cwd: string = process.cwd(),
   saved?: string,
+  readKeychain: KeychainReader = readMacosKeychain,
 ): ResolvedTypesafeApiKey {
+  if (isKeychainOptIn(env)) {
+    const item = parseKeychainConfig(env);
+    if (!item) return { value: undefined, source: "missing" };
+    const fromKeychain = parseKeychainSecret(readKeychain(item.service, item.account));
+    return fromKeychain !== undefined
+      ? { value: fromKeychain, source: "keychain" }
+      : { value: undefined, source: "missing" };
+  }
   const fromEnv = nonempty(env.TYPESAFE_API_KEY);
   if (fromEnv !== undefined) return { value: fromEnv, source: "env" };
   const fromSaved = nonempty(saved);

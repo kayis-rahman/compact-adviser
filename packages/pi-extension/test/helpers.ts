@@ -13,6 +13,7 @@ import { installAdviser } from "../src/adviser.ts";
 import { ConfigStore } from "../src/config.ts";
 import { RECENT_TAIL_MESSAGES } from "../src/context.ts";
 import { type Judgment, parseJudgment } from "../src/judge.ts";
+import type { KeychainReader } from "../src/keychain.ts";
 
 export function temp(t: TestContext): string {
   const root = join(process.cwd(), ".test-tmp");
@@ -237,6 +238,7 @@ export function harness(
     version = "0.82.0",
     credential: string | undefined | false = "test-key",
     hostJudge = false,
+    readKeychain?: KeychainReader,
   ) => {
     handlers.clear();
     command = undefined;
@@ -244,6 +246,7 @@ export function harness(
       agentDir: dir,
       version,
       ...(credential === false ? {} : { key: () => credential }),
+      ...(readKeychain ? { readKeychain } : {}),
       now: () => clock,
       ...(hostJudge
         ? {}

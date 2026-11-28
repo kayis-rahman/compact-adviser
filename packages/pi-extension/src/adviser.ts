@@ -26,9 +26,9 @@ import {
   judge,
   qualifies,
   requestBody,
-  typesafeEndpoint,
 } from "./judge.ts";
 import { promptSecret } from "./key-input.ts";
+import { type KeychainReader, resolveTypesafeEndpoint } from "./keychain.ts";
 import { appendErrorLog, appendRequestLog, appendResponseLog, requestLogPath } from "./log.ts";
 import { promptMinimum } from "./minimum-input.ts";
 import { type JudgeProfile, parseProfile } from "./profile.ts";
@@ -49,6 +49,7 @@ interface Options {
   agentDir: string;
   version: string;
   key?: () => string | undefined;
+  readKeychain?: KeychainReader;
   now?: () => number;
   evaluate?: (
     state: unknown,
@@ -76,14 +77,14 @@ export function installAdviser(pi: ExtensionAPI, options: Options): void {
         ? { value, source: "env" }
         : { value: undefined, source: "missing" };
     }
-    return resolveTypesafeApiKey(process.env, cwd, savedApiKey(store));
+    return resolveTypesafeApiKey(process.env, cwd, savedApiKey(store), options.readKeychain);
   };
   const key = (cwd?: string) => resolvedKey(cwd).value;
   const now = options.now ?? Date.now;
   const evaluate =
     options.evaluate ??
     ((state, key, signal, profile) => {
-      const endpoint = typesafeEndpoint(process.env.TYPESAFE_BASE, process.env.TYPESAFE_PATH);
+      const endpoint = resolveTypesafeEndpoint(process.env);
       if (endpoint === undefined) return Promise.reject(new JudgeError("configuration"));
       return judge(state, key, signal, undefined, undefined, profile, endpoint);
     });
@@ -122,7 +123,12 @@ export function installAdviser(pi: ExtensionAPI, options: Options): void {
     if (hintVisible && active(ctx)) ctx.ui.setWidget(LABEL, undefined);
     hintVisible = false;
   }
-  function eligible(ctx: ExtensionContext, c: Config, s: SessionState): number | undefined {
+  function eligible(
+    ctx: ExtensionContext,
+    c: Config,
+    s: SessionState,
+    resolvedAuthKey = key(ctx.cwd),
+  ): number | undefined {
     const usage = ctx.getContextUsage();
     if (
       !supported ||
@@ -133,7 +139,7 @@ export function installAdviser(pi: ExtensionAPI, options: Options): void {
       ctx.hasPendingMessages() ||
       ctx.ui.getEditorText?.().trim() ||
       c.mode === "off" ||
-      !key(ctx.cwd)?.trim() ||
+      !resolvedAuthKey?.trim() ||
       !usage ||
       usage.tokens === null ||
       !Number.isFinite(usage.tokens) ||
@@ -181,11 +187,12 @@ export function installAdviser(pi: ExtensionAPI, options: Options): void {
       refresh(ctx);
       return;
     }
-    if (request || eligible(ctx, config, state) === undefined) return;
+    const authKey = key(ctx.cwd);
+    if (request || eligible(ctx, config, state, authKey) === undefined) return;
     const profile = parseProfile(config.profile);
-    const view = snapshot(ctx, [key(ctx.cwd), savedApiKey(store)]);
+    const view = snapshot(ctx, [authKey, savedApiKey(store)]);
     if (view.conversationTokens <= 20000 || view.checkpointKey === state.lastHintKey) return;
-    const endpoint = typesafeEndpoint(process.env.TYPESAFE_BASE, process.env.TYPESAFE_PATH);
+    const endpoint = resolveTypesafeEndpoint(process.env);
     let loggedBody: string | undefined;
     if (config.logRequests) {
       try {
@@ -203,12 +210,7 @@ export function installAdviser(pi: ExtensionAPI, options: Options): void {
     const current = () =>
       !controller.signal.aborted && generation === epoch && sessionIdentity(ctx) === identity;
     try {
-      const result = await evaluate(
-        view.state,
-        key(ctx.cwd)?.trim() ?? "",
-        controller.signal,
-        profile,
-      );
+      const result = await evaluate(view.state, authKey?.trim() ?? "", controller.signal, profile);
       if (!current()) return;
       if (config.logRequests) {
         try {
@@ -229,7 +231,10 @@ export function installAdviser(pi: ExtensionAPI, options: Options): void {
       }
       // No await between this final cross-session configuration/state check and compact().
       const latest = store.read();
-      if (JSON.stringify(latest) !== configIdentity || eligible(ctx, latest, state) === undefined)
+      if (
+        JSON.stringify(latest) !== configIdentity ||
+        eligible(ctx, latest, state, authKey) === undefined
+      )
         return;
       state = { ...state, failures: 0, retryAfter: 0 };
       const auto = latest.mode === "auto";

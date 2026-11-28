@@ -33,6 +33,7 @@ import {
   USAGE_LOOSE_AT,
   USAGE_STRICT_UNTIL,
 } from "../src/judge.ts";
+import { readMacosKeychain, resolveTypesafeEndpoint } from "../src/keychain.ts";
 import {
   appendRequestLog,
   errorLogLine,
@@ -798,4 +799,162 @@ test("TypeSafe log append keeps prior lines", (t) => {
   assert.equal(lines[0].body.state.note, "prior-session");
   assert.equal(lines[1].id, requestLogId(body));
   assert.notEqual(lines[0].id, lines[1].id);
+});
+
+test("keychain opt-in validates full HTTPS endpoint, reads keychain item without fallback, and preserves non-opt-in mode", (t) => {
+  const dir = temp(t);
+  writeFileSync(join(dir, ".env"), "TYPESAFE_API_KEY=from-dotenv\n");
+
+  // Non-opt-in mode preserves existing defaults and loopback http support.
+  assert.equal(resolveTypesafeEndpoint({}), ENDPOINT);
+  assert.equal(
+    resolveTypesafeEndpoint({ TYPESAFE_BASE: "http://127.0.0.1:8080" }),
+    "http://127.0.0.1:8080/v1/systemone",
+  );
+  assert.deepEqual(resolveTypesafeApiKey({ TYPESAFE_API_KEY: "from-env" }, dir, "from-saved"), {
+    value: "from-env",
+    source: "env",
+  });
+
+  // Opt-in mode requires explicit full HTTPS base + path and never falls back to default host.
+  const optInBase = {
+    TYPESAFE_KEYCHAIN_SERVICE: "fm-fake-service",
+    TYPESAFE_BASE: "https://jevtypesafeai.com",
+    TYPESAFE_PATH: "/api/v1/decide",
+  };
+  assert.equal(resolveTypesafeEndpoint(optInBase), "https://jevtypesafeai.com/api/v1/decide");
+  for (const badEnv of [
+    { TYPESAFE_KEYCHAIN_SERVICE: "fm-fake-service" },
+    { TYPESAFE_KEYCHAIN_SERVICE: "fm-fake-service", TYPESAFE_BASE: "https://jevtypesafeai.com" },
+    { TYPESAFE_KEYCHAIN_SERVICE: "fm-fake-service", TYPESAFE_PATH: "/api/v1/decide" },
+    {
+      TYPESAFE_KEYCHAIN_SERVICE: "fm-fake-service",
+      TYPESAFE_BASE: "http://127.0.0.1:8080",
+      TYPESAFE_PATH: "/api/v1/decide",
+    },
+    {
+      TYPESAFE_KEYCHAIN_SERVICE: "fm-fake-service",
+      TYPESAFE_BASE: "http://jevtypesafeai.com",
+      TYPESAFE_PATH: "/api/v1/decide",
+    },
+    {
+      TYPESAFE_KEYCHAIN_SERVICE: "fm-fake-service",
+      TYPESAFE_BASE: "https://jevtypesafeai.com",
+      TYPESAFE_PATH: "/api/../decide",
+    },
+  ]) {
+    assert.equal(resolveTypesafeEndpoint(badEnv), undefined);
+  }
+
+  // Direct keychain lookup succeeds without fallback to env/saved/.env.
+  let seenService: string | undefined;
+  let seenAccount: string | undefined;
+  assert.deepEqual(
+    resolveTypesafeApiKey(
+      {
+        TYPESAFE_KEYCHAIN_SERVICE: "fm-fake-service",
+        TYPESAFE_KEYCHAIN_ACCOUNT: "fm-fake-account",
+        TYPESAFE_API_KEY: "env-ignored",
+      },
+      dir,
+      "saved-ignored",
+      (service, account) => {
+        seenService = service;
+        seenAccount = account;
+        return "  kc-fake-secret\n";
+      },
+    ),
+    { value: "kc-fake-secret", source: "keychain" },
+  );
+  assert.equal(seenService, "fm-fake-service");
+  assert.equal(seenAccount, "fm-fake-account");
+
+  // Malformed opt-in config or missing/invalid keychain secret fails closed with no fallback.
+  for (const badConfig of [
+    { TYPESAFE_KEYCHAIN_SERVICE: "", TYPESAFE_API_KEY: "env-ignored" },
+    { TYPESAFE_KEYCHAIN_SERVICE: "   ", TYPESAFE_API_KEY: "env-ignored" },
+    { TYPESAFE_KEYCHAIN_ACCOUNT: "only-account", TYPESAFE_API_KEY: "env-ignored" },
+    {
+      TYPESAFE_KEYCHAIN_SERVICE: "fm-fake-service",
+      TYPESAFE_KEYCHAIN_ACCOUNT: "  ",
+      TYPESAFE_API_KEY: "env-ignored",
+    },
+    { TYPESAFE_KEYCHAIN_SERVICE: "bad\nservice", TYPESAFE_API_KEY: "env-ignored" },
+  ]) {
+    assert.deepEqual(
+      resolveTypesafeApiKey(badConfig, dir, "saved-ignored", () => "kc-fake-secret"),
+      { value: undefined, source: "missing" },
+    );
+  }
+  for (const badSecret of [undefined, "", "   ", "bad\nkey", "x".repeat(1025)]) {
+    assert.deepEqual(
+      resolveTypesafeApiKey(
+        { TYPESAFE_KEYCHAIN_SERVICE: "fm-fake-service", TYPESAFE_API_KEY: "env-ignored" },
+        dir,
+        "saved-ignored",
+        () => badSecret,
+      ),
+      { value: undefined, source: "missing" },
+    );
+  }
+
+  // `readMacosKeychain` invokes `/usr/bin/security` without putting any credential in args.
+  const calls: { file: string; args: readonly string[] }[] = [];
+  const fakeExec = ((file: string, args: readonly string[]) => {
+    calls.push({ file, args });
+    return "kc-from-security\n";
+  }) as unknown as Parameters<typeof readMacosKeychain>[2];
+  assert.equal(readMacosKeychain("fm-svc", "fm-acct", fakeExec), "kc-from-security");
+  assert.deepEqual(calls, [
+    {
+      file: "/usr/bin/security",
+      args: ["find-generic-password", "-s", "fm-svc", "-a", "fm-acct", "-w"],
+    },
+  ]);
+  assert.equal(
+    readMacosKeychain("fm-svc", undefined, (() => {
+      throw new Error("item not found");
+    }) as unknown as Parameters<typeof readMacosKeychain>[2]),
+    undefined,
+  );
+});
+
+test("judge refuses redirects", async () => {
+  let redirectOption: RequestRedirect | undefined;
+  let attempts = 0;
+  await assert.rejects(
+    judge(
+      {},
+      "fake-key",
+      new AbortController().signal,
+      (async (_url, init) => {
+        attempts++;
+        redirectOption = init?.redirect;
+        throw new TypeError("redirect mode is set to error");
+      }) as typeof fetch,
+      2000,
+      undefined,
+      "https://jevtypesafeai.com/api/v1/decide",
+    ),
+    (error: unknown) => error instanceof JudgeError && error.kind === "network",
+  );
+  assert.equal(redirectOption, "error");
+  assert.equal(attempts, 1);
+
+  await assert.rejects(
+    judge(
+      {},
+      "fake-key",
+      new AbortController().signal,
+      (async () =>
+        new Response(null, {
+          status: 302,
+          headers: { Location: "https://evil.test" },
+        })) as typeof fetch,
+      2000,
+      undefined,
+      "https://jevtypesafeai.com/api/v1/decide",
+    ),
+    (error: unknown) => error instanceof JudgeError && error.kind === "server",
+  );
 });
