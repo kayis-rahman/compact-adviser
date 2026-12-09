@@ -19,6 +19,7 @@ on:
       - packages/codex-plugin/.codex-plugin/plugin.json
       - .claude-plugin/marketplace.json
 
+# Every job runs on the Mac mini runner pool (labels below).
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -29,12 +30,8 @@ permissions:
 jobs:
   check-pi:
     name: check-pi
-    runs-on: ${{ matrix.os }}
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -55,7 +52,7 @@ jobs:
 
   check-claude-mod:
     name: check-claude-mod
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 15
     env:
       DISABLE_AUTOUPDATER: "1"
@@ -83,7 +80,7 @@ jobs:
 
   check-codex-plugin:
     name: check-codex-plugin
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -105,7 +102,7 @@ jobs:
 
   e2e-pi:
     name: e2e-pi
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -137,7 +134,7 @@ jobs:
 
   e2e-claude-mod:
     name: e2e-claude-mod
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 20
     env:
       DISABLE_AUTOUPDATER: "1"
@@ -154,7 +151,7 @@ jobs:
           cache-dependency-path: packages/claude-mod/package-lock.json
 
       - name: Install tmux
-        run: sudo apt-get update && sudo apt-get install -y tmux
+        run: command -v tmux >/dev/null || brew install tmux
 
       - name: Install pinned Claude Code
         run: npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
@@ -174,7 +171,7 @@ jobs:
 
   e2e-codex-plugin:
     name: e2e-codex-plugin
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -189,7 +186,7 @@ jobs:
           cache-dependency-path: packages/codex-plugin/package-lock.json
 
       - name: Install tmux
-        run: sudo apt-get update && sudo apt-get install -y tmux
+        run: command -v tmux >/dev/null || brew install tmux
 
       - name: Install pinned Codex
         run: npm install -g "@openai/codex@${CODEX_VERSION}"
@@ -209,7 +206,7 @@ jobs:
 
   check-grok-plugin:
     name: check-grok-plugin
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 15
     env:
       GROK_DISABLE_AUTOUPDATER: "1"
@@ -247,7 +244,7 @@ jobs:
 
   e2e-grok-plugin:
     name: e2e-grok-plugin
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 20
     env:
       GROK_DISABLE_AUTOUPDATER: "1"
