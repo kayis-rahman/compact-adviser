@@ -46,9 +46,11 @@ function jsonLines(text) {
   return out;
 }
 
-function settings(path) {
+function settings(path, key) {
   try {
-    const { mode, logRequests } = JSON.parse(readFileSync(path, "utf8"));
+    let raw = JSON.parse(readFileSync(path, "utf8"));
+    if (key) raw = raw?.pluginConfigs?.[key]?.options ?? {};
+    const { mode, logRequests } = raw;
     return {
       mode: typeof mode === "string" ? mode : "unknown",
       logRequests: logRequests !== false,
@@ -82,6 +84,7 @@ function compactionTimes(text) {
 }
 
 export function hosts(home = homedir(), env = process.env) {
+  const claudeHome = join(home, ".claude");
   const claudeDirs = (
     env.COMPACT_ADVISER_CLAUDE_DIRS ?? `${join(home, ".claude")}:${join(home, ".claude-second")}`
   )
@@ -92,25 +95,26 @@ export function hosts(home = homedir(), env = process.env) {
     join(home, ".gemini", "antigravity-cli", "compact-adviser");
   const piDir = join(home, ".pi", "agent");
   return [
-    ...claudeDirs.map((dir) => ({
-      name: `claude (${basename(dir)})`,
-      dir,
-      logs: requestLogs(dir),
-      settings: join(dir, "compact-adviser.json"),
-      configured: existsSync(dir),
-      /** Compactions of the session a per-session log belongs to. */
-      compactions(log) {
+    ...claudeDirs.map((dir) => {
+      /** The plugin logs under $HOME/.claude whatever CLAUDE_CONFIG_DIR is; a log belongs to the account holding its transcript. */
+      const transcripts = (log) => {
         const id = basename(log, ".jsonl").replace(/^compact-adviser-requests-/, "");
-        const times = [];
-        for (const project of safeDir(join(dir, "projects"))) {
-          if (!project.isDirectory()) continue;
-          times.push(
-            ...compactionTimes(safeRead(join(dir, "projects", project.name, `${id}.jsonl`))),
-          );
-        }
-        return times;
-      },
-    })),
+        return safeDir(join(dir, "projects"))
+          .filter((p) => p.isDirectory())
+          .map((p) => join(dir, "projects", p.name, `${id}.jsonl`))
+          .filter((f) => existsSync(f));
+      };
+      return {
+        name: `claude (${basename(dir)})`,
+        dir: claudeHome,
+        logs: requestLogs(claudeHome).filter((log) => transcripts(log).length),
+        settings: join(dir, "settings.json"),
+        settingsKey: "compact-adviser@compact-adviser",
+        configured: existsSync(dir),
+        /** Compactions of the session a per-session log belongs to. */
+        compactions: (log) => transcripts(log).flatMap((f) => compactionTimes(safeRead(f))),
+      };
+    }),
     {
       name: "pi",
       dir: piDir,
@@ -152,12 +156,14 @@ export function summary(home, now, days = 7, env = process.env) {
   const since = now - days * DAY_MS;
   return hosts(home, env).map((host) => {
     const out = { host: host.name, shown: 0, accepted: 0, ignored: 0, unknown: 0, note: "" };
-    const cfg = settings(host.settings);
+    const cfg = settings(host.settings, host.settingsKey);
     if (!host.logs.length) {
-      out.note = "no advice logs";
+      out.note = cfg.logRequests ? "no advice logs" : "request logging is off";
       return out;
     }
     if (cfg.mode === "auto") out.note = "auto mode: hints are not shown, nothing to count";
+    else if (cfg.mode === "off") out.note = "off mode: hints are not shown, nothing to count";
+    else if (cfg.mode === "unknown") out.note = "mode unknown: hints not counted";
     else {
       for (const log of host.logs) {
         const shown = judgments(log).filter((r) => r.qualifies === true && timeOf(r.at) >= since);
@@ -180,7 +186,7 @@ export function summary(home, now, days = 7, env = process.env) {
 
 export function check(home, now, env = process.env) {
   return hosts(home, env).map((host) => {
-    const cfg = settings(host.settings);
+    const cfg = settings(host.settings, host.settingsKey);
     let newest = 0;
     for (const log of host.logs) {
       const rows = judgments(log);
