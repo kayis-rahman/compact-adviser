@@ -52,11 +52,11 @@ function settings(path, key) {
     if (key) raw = raw?.pluginConfigs?.[key]?.options ?? {};
     const { mode, logRequests } = raw;
     return {
-      mode: typeof mode === "string" ? mode : "unknown",
-      logRequests: logRequests !== false,
+      mode: typeof mode === "string" ? mode : "hint",
+      logRequests: logRequests === true,
     };
   } catch {
-    return { mode: "unknown", logRequests: true };
+    return { mode: "unknown", logRequests: false };
   }
 }
 

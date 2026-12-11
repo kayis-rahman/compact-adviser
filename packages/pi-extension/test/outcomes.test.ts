@@ -34,6 +34,8 @@ test("counts shown hints as accepted only when a compaction follows within 5 min
   const env = { COMPACT_ADVISER_CLAUDE_DIRS: dir };
   const [claude] = summary(home, NOW, 7, env);
   assert.deepEqual([claude?.shown, claude?.accepted, claude?.ignored], [3, 1, 2]);
+  writeSettings(dir, { logRequests: true });
+  assert.equal(summary(home, NOW, 7, env)[0]?.shown, 3);
 });
 
 test("auto, off and unreadable Claude mode count no hints", (t) => {
@@ -46,6 +48,7 @@ test("auto, off and unreadable Claude mode count no hints", (t) => {
   const env = { COMPACT_ADVISER_CLAUDE_DIRS: dir };
   for (const options of [{ mode: "auto" }, { mode: "off" }, undefined]) {
     if (options) writeSettings(dir, options);
+    else rmSync(join(dir, "settings.json"), { force: true });
     const [claude] = summary(home, NOW, 7, env);
     assert.equal(claude?.shown, 0, JSON.stringify(options));
   }
