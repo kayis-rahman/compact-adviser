@@ -19,6 +19,8 @@
     "sync-readmes": "node scripts/generate-package-readme.mjs packages/pi-extension/README.md && node scripts/generate-package-readme.mjs packages/claude-mod/README.md && node scripts/generate-package-readme.mjs packages/codex-plugin/README.md && node scripts/generate-package-readme.mjs packages/grok-plugin/README.md && node scripts/generate-package-readme.mjs packages/agy-plugin/README.md",
     "check": "npm --prefix packages/pi-extension run check",
     "test": "npm --prefix packages/pi-extension test",
+    "outcomes": "node scripts/outcomes.mjs summary",
+    "outcomes:check": "node scripts/outcomes.mjs check",
     "test:e2e": "npm --prefix packages/pi-extension run test:e2e",
     "typecheck": "npm --prefix packages/pi-extension run typecheck",
     "lint": "npm --prefix packages/pi-extension run lint",
