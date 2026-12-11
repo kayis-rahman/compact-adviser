@@ -5,7 +5,7 @@
 // `${GROK_HOME:-~/.grok}/compact-adviser`. Grok reads `GROK_HOME` the same way for its own
 // sessions tree, so one variable moves the whole product.
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -70,13 +70,4 @@ export function sessionDir(
     if (existsSync(candidate)) return candidate;
   }
   return undefined;
-}
-
-/** The original path a slug-named group stands for, when Grok recorded one. */
-export function groupCwd(groupDir: string): string | undefined {
-  try {
-    return readFileSync(join(groupDir, ".cwd"), "utf8").trim() || undefined;
-  } catch {
-    return undefined;
-  }
 }
