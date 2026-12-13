@@ -8,6 +8,7 @@
 //
 // A shown hint is a logged judgment with `qualifies: true` on a host in hint mode. It is "accepted"
 // when a compaction is recorded in the host's own transcript within WINDOW_MS after it, else "ignored".
+// In auto mode the adviser compacts itself, so those hosts report "auto: N checks, N compactions".
 // Hosts: Claude accounts (COMPACT_ADVISER_CLAUDE_DIRS, colon separated; default ~/.claude and
 // ~/.claude-second), Pi (~/.pi/agent), Antigravity (COMPACT_ADVISER_AGY_HOME or its default).
 
@@ -152,6 +153,34 @@ function judgments(log) {
   return jsonLines(safeRead(log)).filter((r) => r.kind === "response" && timeOf(r.at) !== null);
 }
 
+/**
+ * Auto mode shows no hint: count qualifying checks and the distinct compactions that followed one.
+ * One compaction after several checks counts once. null: the host's transcripts cannot show them.
+ */
+function autoSummary(host, since) {
+  let checks = 0;
+  const followed = new Set();
+  for (const log of host.logs) {
+    const qualified = judgments(log).filter((r) => r.qualifies === true && timeOf(r.at) >= since);
+    if (!qualified.length) continue;
+    checks += qualified.length;
+    const times = host.compactions?.(log) ?? [];
+    for (const r of qualified) {
+      const at = timeOf(r.at);
+      for (const t of times) if (t >= at && t - at <= WINDOW_MS) followed.add(t);
+    }
+  }
+  return host.compactions
+    ? { host: host.name, auto: true, checks, compactions: followed.size, note: "" }
+    : {
+        host: host.name,
+        auto: true,
+        checks,
+        compactions: null,
+        note: "compactions not observable on this host",
+      };
+}
+
 export function summary(home, now, days = 7, env = process.env) {
   const since = now - days * DAY_MS;
   return hosts(home, env).map((host) => {
@@ -161,8 +190,8 @@ export function summary(home, now, days = 7, env = process.env) {
       out.note = cfg.logRequests ? "no advice logs" : "request logging is off";
       return out;
     }
-    if (cfg.mode === "auto") out.note = "auto mode: hints are not shown, nothing to count";
-    else if (cfg.mode === "off") out.note = "off mode: hints are not shown, nothing to count";
+    if (cfg.mode === "auto") return autoSummary(host, since);
+    if (cfg.mode === "off") out.note = "off mode: hints are not shown, nothing to count";
     else if (cfg.mode === "unknown") out.note = "mode unknown: hints not counted";
     else {
       for (const log of host.logs) {
@@ -219,8 +248,10 @@ export function render(kind, rows) {
       )
       .join("\n");
   return rows
-    .map(
-      (r) =>
+    .map((r) =>
+      r.auto
+        ? `${r.host}: auto: ${r.checks} checks${r.compactions === null ? "" : `, ${r.compactions} compactions`}${r.note ? ` (${r.note})` : ""}`
+        :
         `${r.host}: ${r.shown} shown, ${r.accepted} accepted, ${r.ignored} ignored${r.unknown ? `, ${r.unknown} unknown` : ""}${r.note ? ` (${r.note})` : ""}`,
     )
     .join("\n");

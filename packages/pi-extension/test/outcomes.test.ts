@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { check, summary } from "../../../scripts/outcomes.mjs";
+import { check, render, summary } from "../../../scripts/outcomes.mjs";
 
 const NOW = Date.parse("2026-12-11T12:00:00.000Z");
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
@@ -33,12 +33,43 @@ test("counts shown hints as accepted only when a compaction follows within 5 min
   writeSettings(dir, { mode: "hint" });
   const env = { COMPACT_ADVISER_CLAUDE_DIRS: dir };
   const [claude] = summary(home, NOW, 7, env);
-  assert.deepEqual([claude?.shown, claude?.accepted, claude?.ignored], [3, 1, 2]);
+  assert.ok(claude && !("auto" in claude));
+  assert.deepEqual([claude.shown, claude.accepted, claude.ignored], [3, 1, 2]);
+  assert.equal(render("summary", [claude]), "claude (.claude): 3 shown, 1 accepted, 2 ignored");
   writeSettings(dir, { logRequests: true });
-  assert.equal(summary(home, NOW, 7, env)[0]?.shown, 3);
+  const [defaulted] = summary(home, NOW, 7, env);
+  assert.ok(defaulted && !("auto" in defaulted));
+  assert.equal(defaulted.shown, 3);
 });
 
-test("auto, off and unreadable Claude mode count no hints", (t) => {
+test("auto mode counts checks and each following compaction once, apart from hint counts", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "outcomes-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const pi = join(home, ".pi", "agent");
+  mkdirSync(join(pi, "sessions", "p"), { recursive: true });
+  writeFileSync(join(pi, "compact-adviser.json"), JSON.stringify({ mode: "auto" }));
+  writeFileSync(
+    join(pi, "compact-adviser-requests.jsonl"),
+    response(60, true) + response(59, true) + response(40, false) + response(20, true),
+  );
+  writeFileSync(
+    join(pi, "sessions", "p", "s.jsonl"),
+    `${JSON.stringify({ type: "compaction", timestamp: at(57) })}\n`,
+  );
+  const agy = join(home, "agy");
+  mkdirSync(agy, { recursive: true });
+  writeFileSync(join(agy, "settings.json"), JSON.stringify({ mode: "auto" }));
+  writeFileSync(join(agy, "compact-adviser-requests-c.jsonl"), response(60, true));
+  const env = { COMPACT_ADVISER_CLAUDE_DIRS: join(home, "absent"), COMPACT_ADVISER_AGY_HOME: agy };
+  const rows = summary(home, NOW, 7, env).slice(1);
+  assert.equal(
+    render("summary", rows),
+    "pi: auto: 3 checks, 1 compactions\nantigravity: auto: 1 checks (compactions not observable on this host)",
+  );
+  assert.ok(rows.every((r) => !("shown" in r)));
+});
+
+test("off and unreadable Claude mode count no hints", (t) => {
   const home = mkdtempSync(join(tmpdir(), "outcomes-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const dir = join(home, ".claude");
@@ -46,11 +77,12 @@ test("auto, off and unreadable Claude mode count no hints", (t) => {
   writeFileSync(join(dir, "compact-adviser-requests-s1.jsonl"), response(60, true));
   writeFileSync(join(dir, "projects", "p", "s1.jsonl"), "");
   const env = { COMPACT_ADVISER_CLAUDE_DIRS: dir };
-  for (const options of [{ mode: "auto" }, { mode: "off" }, undefined]) {
+  for (const options of [{ mode: "off" }, undefined]) {
     if (options) writeSettings(dir, options);
     else rmSync(join(dir, "settings.json"), { force: true });
     const [claude] = summary(home, NOW, 7, env);
-    assert.equal(claude?.shown, 0, JSON.stringify(options));
+    assert.ok(claude && !("auto" in claude));
+    assert.equal(claude.shown, 0, JSON.stringify(options));
   }
 });
 
