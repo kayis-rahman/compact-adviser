@@ -11,8 +11,7 @@ export interface AutoSummaryRow {
   host: string;
   auto: true;
   checks: number;
-  compactions: number | null;
-  note: string;
+  compactions: number;
 }
 export interface CheckRow {
   host: string;

@@ -56,17 +56,10 @@ test("auto mode counts checks and each following compaction once, apart from hin
     join(pi, "sessions", "p", "s.jsonl"),
     `${JSON.stringify({ type: "compaction", timestamp: at(57) })}\n`,
   );
-  const agy = join(home, "agy");
-  mkdirSync(agy, { recursive: true });
-  writeFileSync(join(agy, "settings.json"), JSON.stringify({ mode: "auto" }));
-  writeFileSync(join(agy, "compact-adviser-requests-c.jsonl"), response(60, true));
-  const env = { COMPACT_ADVISER_CLAUDE_DIRS: join(home, "absent"), COMPACT_ADVISER_AGY_HOME: agy };
-  const rows = summary(home, NOW, 7, env).slice(1);
-  assert.equal(
-    render("summary", rows),
-    "pi: auto: 3 checks, 1 compactions\nantigravity: auto: 1 checks (compactions not observable on this host)",
-  );
-  assert.ok(rows.every((r) => !("shown" in r)));
+  const env = { COMPACT_ADVISER_CLAUDE_DIRS: join(home, "absent") };
+  const [, row] = summary(home, NOW, 7, env);
+  assert.ok(row && !("shown" in row));
+  assert.equal(render("summary", [row]), "pi: auto: 3 checks, 1 compactions");
 });
 
 test("off and unreadable Claude mode count no hints", (t) => {
