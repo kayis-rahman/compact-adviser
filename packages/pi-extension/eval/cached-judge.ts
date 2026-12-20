@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { judge, type Judgment, requestBody } from "../src/judge.ts";
 import type { JudgeProfile } from "../src/profile.ts";
 import { digest, privateOutput, writePrivate } from "./dataset.ts";
+import { typesafeEndpointFromEnv } from "./key.ts";
 
 export interface ReplayLimits {
   expectedModel: string;
@@ -67,7 +68,7 @@ export async function productionEvaluate(
       capture?.(text.replaceAll(key, "[REDACTED]").replaceAll(escapedKey, "[REDACTED]"), truncated);
     }
     return response;
-  }, 60000, profile);
+  }, 60000, profile, typesafeEndpointFromEnv());
 }
 
 function attempts(directory: string): string[] {

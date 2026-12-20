@@ -6,7 +6,14 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { floorFor, type Judgment, judge, qualifies, score } from "../lib/judge.ts";
+import {
+  floorFor,
+  type Judgment,
+  judge,
+  qualifies,
+  score,
+  typesafeEndpoint,
+} from "../lib/judge.ts";
 
 const dir = process.argv[2];
 const repeats = Number(process.argv[3] ?? 1);
@@ -16,8 +23,15 @@ if (!key) {
   process.exit(1);
 }
 
+const endpoint = typesafeEndpoint(process.env.TYPESAFE_BASE, process.env.TYPESAFE_PATH);
+if (!endpoint) {
+  console.error("TYPESAFE_BASE or TYPESAFE_PATH is invalid; no request was sent");
+  process.exit(1);
+}
+
 /** The host injects `$.http.fetch` and `$.clock.sleep`; offline we use the platform's. */
 const transport = {
+  endpoint,
   fetch: async (
     url: string,
     init: { method: string; headers: Record<string, string>; body: string },
