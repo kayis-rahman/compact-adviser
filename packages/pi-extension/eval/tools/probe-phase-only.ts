@@ -5,8 +5,8 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ENDPOINT, QUESTIONS } from "../../src/judge.ts";
-import { typesafeKeyFromEnv } from "../key.ts";
+import { QUESTIONS } from "../../src/judge.ts";
+import { typesafeEndpointFromEnv, typesafeKeyFromEnv } from "../key.ts";
 
 const dir = process.argv[2];
 const which = (process.argv[3] ?? "done") as keyof typeof QUESTIONS;
@@ -15,6 +15,7 @@ if (!dir || !(which in QUESTIONS)) {
   process.exit(1);
 }
 const key = typesafeKeyFromEnv();
+const endpoint = typesafeEndpointFromEnv();
 const rows = readFileSync(join(dir, "checkpoints.jsonl"), "utf8")
   .split("\n")
   .filter(Boolean)
@@ -25,7 +26,7 @@ for (const r of rows) {
   const body = JSON.stringify({ model: "jev-latest", state: r.state, questions: { [which]: QUESTIONS[which] } });
   maxBody = Math.max(maxBody, Buffer.byteLength(body));
   try {
-    const res = await fetch(ENDPOINT, {
+    const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
       body,

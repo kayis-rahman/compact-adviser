@@ -5,8 +5,8 @@
  *   node --import tsx eval/tools/probe-gate.ts <dir> <questions.json> <out.jsonl> [--with-shipped]
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { ENDPOINT, QUESTIONS } from "../../src/judge.ts";
-import { typesafeKeyFromEnv } from "../key.ts";
+import { QUESTIONS } from "../../src/judge.ts";
+import { typesafeEndpointFromEnv, typesafeKeyFromEnv } from "../key.ts";
 
 const [dir, qpath, out, flag] = process.argv.slice(2);
 if (!dir || !qpath || !out) {
@@ -14,6 +14,7 @@ if (!dir || !qpath || !out) {
   process.exit(1);
 }
 const key = typesafeKeyFromEnv();
+const endpoint = typesafeEndpointFromEnv();
 const extra = JSON.parse(readFileSync(qpath, "utf8"));
 const questions = flag === "--with-shipped" ? { ...QUESTIONS, ...extra } : extra;
 const rows = readFileSync(`${dir}/checkpoints.jsonl`, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
@@ -22,7 +23,7 @@ let n = 0;
 for (const r of rows) {
   const t0 = Date.now();
   try {
-    const rsp = await fetch(ENDPOINT, {
+    const rsp = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
       body: JSON.stringify({ model: "jev-latest", state: r.state, questions }),

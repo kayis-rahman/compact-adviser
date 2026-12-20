@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { judge, score } from "../src/judge.ts";
 import { continuationOf } from "./continuation.ts";
-import { typesafeKeyFromEnv } from "./key.ts";
+import { typesafeEndpointFromEnv, typesafeKeyFromEnv } from "./key.ts";
 
 const dir = process.argv[2];
 const ids = process.argv.slice(3);
@@ -17,6 +17,7 @@ if (!dir || ids.length === 0) {
   process.exit(1);
 }
 const key = typesafeKeyFromEnv();
+const endpoint = typesafeEndpointFromEnv();
 const rows = readFileSync(join(dir, "checkpoints.jsonl"), "utf8")
   .split("\n")
   .filter(Boolean)

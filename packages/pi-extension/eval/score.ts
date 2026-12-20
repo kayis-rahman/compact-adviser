@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { floorFor, judge, type Judgment, qualifies, score } from "../src/judge.ts";
 import { continuationOf } from "./continuation.ts";
-import { typesafeKeyFromEnv } from "./key.ts";
+import { typesafeEndpointFromEnv, typesafeKeyFromEnv } from "./key.ts";
 
 const dir = process.argv[2];
 const repeats = Number(process.argv[3] ?? 1);
@@ -22,6 +22,7 @@ if (!dir) {
 }
 console.error(`gate: score >= ${floorFor(usage)} (context usage ${usage})`);
 const key = typesafeKeyFromEnv();
+const endpoint = typesafeEndpointFromEnv();
 
 const rows = readFileSync(join(dir, "checkpoints.jsonl"), "utf8")
   .split("\n")
