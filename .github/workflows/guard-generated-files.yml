@@ -5,6 +5,9 @@ on:
     types: [opened, synchronize, reopened]
     branches:
       - main
+    paths:
+      - CHANGELOG.md
+      - .release-please-manifest.json
 
 permissions:
   contents: read

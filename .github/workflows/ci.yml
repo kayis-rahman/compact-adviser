@@ -18,6 +18,18 @@ on:
       - packages/codex-plugin/package.json
       - packages/codex-plugin/.codex-plugin/plugin.json
       - .claude-plugin/marketplace.json
+      # Documentation and harmless tool settings; keep README files,
+      # .agents/plugins/marketplace.json, manifests and unknown paths checked.
+      - docs/**
+      - .agents/skills/**
+      - .claude/**
+      - .gitignore
+      - LICENSE
+      - AGENTS.md
+      - CLAUDE.md
+      - CONTRIBUTING.md
+      - SECURITY.md
+      - VISION.md
 
 # Every job runs on the Mac mini runner pool (labels below).
 concurrency:
