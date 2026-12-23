@@ -32,6 +32,7 @@ on:
       - VISION.md
 
 # Every job runs on the Mac mini runner pool (labels below).
+# The pool keeps npm's package cache on disk, so setup-node saves and restores none.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -53,8 +54,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION || '24' }}
-          cache: npm
-          cache-dependency-path: packages/pi-extension/package-lock.json
+          package-manager-cache: false
 
       - name: Install Pi package
         run: npm --prefix packages/pi-extension ci --ignore-scripts
@@ -78,8 +78,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION || '24' }}
-          cache: npm
-          cache-dependency-path: packages/claude-mod/package-lock.json
+          package-manager-cache: false
 
       - name: Install pinned Claude Code
         run: npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
@@ -103,8 +102,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION || '24' }}
-          cache: npm
-          cache-dependency-path: packages/codex-plugin/package-lock.json
+          package-manager-cache: false
 
       - name: Install Codex plugin package
         run: npm --prefix packages/codex-plugin ci --ignore-scripts
@@ -125,8 +123,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION || '24' }}
-          cache: npm
-          cache-dependency-path: packages/pi-extension/package-lock.json
+          package-manager-cache: false
 
       - name: Install pinned Pi
         run: npm install -g "@earendil-works/pi-coding-agent@${PI_VERSION}"
@@ -159,8 +156,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION || '24' }}
-          cache: npm
-          cache-dependency-path: packages/claude-mod/package-lock.json
+          package-manager-cache: false
 
       - name: Install tmux
         run: command -v tmux >/dev/null || brew install tmux
@@ -194,8 +190,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION || '24' }}
-          cache: npm
-          cache-dependency-path: packages/codex-plugin/package-lock.json
+          package-manager-cache: false
 
       - name: Install tmux
         run: command -v tmux >/dev/null || brew install tmux
@@ -231,8 +226,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION || '24' }}
-          cache: npm
-          cache-dependency-path: packages/grok-plugin/package-lock.json
+          package-manager-cache: false
 
       - name: Install pinned Grok
         run: |
@@ -269,8 +263,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION || '24' }}
-          cache: npm
-          cache-dependency-path: packages/grok-plugin/package-lock.json
+          package-manager-cache: false
 
       - name: Install pinned Grok
         run: |
