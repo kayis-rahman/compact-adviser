@@ -126,6 +126,7 @@ Restart `agy` in that workspace to load the hooks. Run `uninstall [workspace]` t
 | `Key: missing` in `/compact-adviser status` (Pi, Claude Code), `/compact-adviser` (Grok), or `status` (Codex, Antigravity) | No `TYPESAFE_API_KEY` in the launch environment, saved settings, or the session cwd's `./.env` |
 | No `/compact-adviser` command in Claude Code | `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` is not exactly `1` |
 | Command exists, no hint | Context is below the constant 40,000-token minimum, the session is not idle, or the last turn was not a settled final answer |
+| Command exists, no hint, and the context is large | The judge reads only the conversation text the host returns (messages, tool inputs and tool results) and stays silent when that text is estimated at 20,000 tokens or less, with no judgement, log line or notice. Content attached with `@` in Claude Code may not be in that text, so a session made mostly of attached files can stay silent. In one observed session, the same content typed into the message was judged |
 | Claude Code: "nonessential traffic" | `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` blocks plugin network requests |
 | No hint in Codex | The hook is untrusted (review it in `/hooks`), Node is older than 22.18, or the hook cannot find Node at all - Codex rebuilds its PATH, so set `COMPACT_ADVISER_NODE` to an absolute `node` path |
 | Grok: no hint row at all | `[ui.status_line]` is not set in the `config.toml` `install` named, or Grok is in minimal render mode |
