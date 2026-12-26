@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.15](https://github.com/kayis-rahman/compact-adviser/compare/compact-adviser-v0.1.14...compact-adviser-v0.1.15) (2026-12-26)
+
+
+### Features
+
+* add Antigravity CLI (agy) support and custom TypeSafe path override ([#1](https://github.com/kayis-rahman/compact-adviser/issues/1)) ([b6af117](https://github.com/kayis-rahman/compact-adviser/commit/b6af11712adfba4c527eb27f6dc29f10eb4c5d55))
+* count auto-mode checks in the outcomes report ([#5](https://github.com/kayis-rahman/compact-adviser/issues/5)) ([0eedb82](https://github.com/kayis-rahman/compact-adviser/commit/0eedb82ed9a8bd13cf342e9e7a18ac1e46666832))
+* **pi-extension:** add outcomes counter for compact-adviser hints ([#4](https://github.com/kayis-rahman/compact-adviser/issues/4)) ([1f7b062](https://github.com/kayis-rahman/compact-adviser/commit/1f7b062ca7b951ab5af253504855ddee9c7f6389))
+* **pi:** add opt-in macOS Keychain and HTTPS endpoint mode ([a624566](https://github.com/kayis-rahman/compact-adviser/commit/a624566175f58e39e0e34c43bbd810cc0866acb8))
+
+
+### Bug Fixes
+
+* **eval:** send eval scorers to the configured TypeSafe endpoint ([54e56ce](https://github.com/kayis-rahman/compact-adviser/commit/54e56cead49d0cde654c528e84b8e8385e1ec263))
+* **judge:** use state+questions wire format for /api/v1/decide ([698bb60](https://github.com/kayis-rahman/compact-adviser/commit/698bb600b29b8fcf5e0fb60eca787f72ec75bccf))
+
 ## [0.1.14](https://github.com/kunchenguid/compact-adviser/compare/compact-adviser-v0.1.13...compact-adviser-v0.1.14) (2026-10-25)
 
 
