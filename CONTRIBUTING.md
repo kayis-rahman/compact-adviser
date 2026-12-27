@@ -62,6 +62,7 @@ The npm page only picks up a README change on the *next* publish (a manual `npm 
 ## Releasing
 
 Publishing is automatic on `main` through [`.github/workflows/release-please.yml`](.github/workflows/release-please.yml).
+The workflow's job runs only in `kunchenguid/compact-adviser`; forks skip it, so a fork gets no release pull request, tag or publish.
 A conventional `feat:` / `fix:` commit on `main` opens a release PR; merging that PR tags the repo and runs `npm publish --access public --provenance` from `packages/pi-extension`.
 There is no `NPM_TOKEN`.
 The workflow authenticates to npm with GitHub Actions OIDC (`id-token: write`) as a [trusted publisher](https://docs.npmjs.com/trusted-publishers).
