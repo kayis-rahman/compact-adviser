@@ -11,6 +11,9 @@ permissions:
 
 jobs:
   release-please:
+    # Releases are cut only in the upstream repository, which owns the version
+    # numbers and the npm package. A fork skips the whole job.
+    if: github.repository == 'kunchenguid/compact-adviser'
     runs-on: ubuntu-latest
     steps:
       - uses: googleapis/release-please-action@v4
